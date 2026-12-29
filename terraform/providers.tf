@@ -13,13 +13,14 @@ terraform {
     }
 
     azapi = {
-     source  = "Azure/azapi"
-     version = "= 2.9.0"
+      source  = "Azure/azapi"
+      version = "= 2.9.0"
     }
   }
 }
 
 provider "azurerm" {
   features {}
-  subscription_id = "425b7fa0-4ec2-41d7-aedd-78e104265612"
+
+  subscription_id = var.subscription_id
 }
