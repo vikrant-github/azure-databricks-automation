@@ -1,0 +1,24 @@
+subscription_id              = "00000000-0000-0000-0000-000000000000"
+resource_group_name          = "REPLACE_WITH_RESOURCE_GROUP_NAME"
+location                     = "eastus"
+workspace_name               = "REPLACE_WITH_WORKSPACE_NAME"
+managed_resource_group_name  = "REPLACE_WITH_MANAGED_RESOURCE_GROUP_NAME"
+workspace_sku                = "premium"
+
+tags = {
+  Environment = "Development"
+  Owner       = "REPLACE_WITH_OWNER"
+  Project     = "REPLACE_WITH_PROJECT"
+}
+
+compute_mode                      = "Hybrid"
+catalog_initial_name              = ""
+catalog_initial_type              = "UnityCatalog"
+enable_no_public_ip               = true
+nat_gateway_name                  = "REPLACE_WITH_NAT_GATEWAY_NAME"
+prepare_encryption                = false
+public_ip_name                    = "REPLACE_WITH_PUBLIC_IP_NAME"
+require_infrastructure_encryption = false
+storage_account_name              = "REPLACE_WITH_STORAGE_ACCOUNT_NAME"
+storage_account_sku_name          = "Standard_ZRS"
+vnet_address_prefix               = "10.139"
