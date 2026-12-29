@@ -4,6 +4,21 @@ moved {
   to   = module.databricks_cluster.databricks_cluster.genai_engineering_dev_classic
 }
 
+# Preserve the existing Cluster Policy state address during module migration
+moved {
+  from = databricks_cluster_policy.personal_compute
+  to   = module.databricks_cluster_policy.databricks_cluster_policy.personal_compute
+}
+
+# Databricks Cluster Policy Module
+module "databricks_cluster_policy" {
+  source = "../../modules/databricks-cluster-policy"
+
+  policy_name        = var.policy_name
+  policy_description = var.policy_description
+  policy_family_id   = var.policy_family_id
+}
+
 # Databricks Cluster Module
 module "databricks_cluster" {
   source = "../../modules/databricks-cluster"
@@ -18,7 +33,7 @@ module "databricks_cluster" {
   kind                         = var.kind
   data_security_mode           = var.data_security_mode
   single_user_name             = var.single_user_name
-  policy_id                    = var.policy_id
+  policy_id                    = module.databricks_cluster_policy.policy_id
   runtime_engine               = var.runtime_engine
   use_ml_runtime               = var.use_ml_runtime
   enable_elastic_disk          = var.enable_elastic_disk

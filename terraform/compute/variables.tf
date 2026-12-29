@@ -58,10 +58,6 @@ variable "single_user_name" {
   type        = string
 }
 
-variable "policy_id" {
-  description = "Databricks cluster policy ID"
-  type        = string
-}
 
 variable "runtime_engine" {
   description = "Databricks runtime engine"
@@ -106,4 +102,19 @@ variable "azure_first_on_demand" {
 variable "azure_spot_bid_max_price" {
   description = "Maximum Azure spot bid price"
   type        = number
+}
+
+variable "policy_name" {
+  description = "Databricks cluster policy name"
+  type        = string
+}
+
+variable "policy_description" {
+  description = "Databricks cluster policy description"
+  type        = string
+}
+
+variable "policy_family_id" {
+  description = "Databricks cluster policy family ID"
+  type        = string
 }
