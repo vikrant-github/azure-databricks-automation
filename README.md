@@ -12,7 +12,7 @@ This repository separates Azure infrastructure lifecycle management from Databri
 - Development configuration is supplied through environment-specific `.tfvars` files.
 - Terraform `moved` blocks preserve existing resource addresses during migration to modules.
 
-The repository establishes the structure for repeatable provisioning and automation. PowerShell automation, cluster policy modularization, and end-to-end lifecycle automation are not yet implemented.
+The repository provides reusable Terraform modules and PowerShell workflows for validation, planning, and guarded apply operations. End-to-end lifecycle automation and final testing of the actionable-change approval path remain in progress.
 
 ## Goals and Purpose
 
@@ -44,19 +44,28 @@ flowchart TD
 
     subgraph COMP["Compute Terraform Root"]
         CL["Databricks Cluster Module"]
-        CP["Databricks Cluster Policy (standalone)"]
+        CP["Databricks Cluster Policy Module"]
+        CP -->|policy ID| CL
     end
 
     subgraph ENV["Environment Configuration"]
         DEV["Development"]
-        IE["infrastructure.tfvars.example"]
-        CE["compute.tfvars.example"]
-        DEV --- IE
-        DEV --- CE
+        INFVARS["infrastructure.tfvars.example"]
+        COMPVARS["compute.tfvars.example"]
+        DEV --- INFVARS
+        DEV --- COMPVARS
+    end
+
+    subgraph AUTO["PowerShell Automation"]
+        DEPLOY["deploy.ps1"]
+        COMMON["terraform-common.ps1"]
+        DEPLOY --> COMMON
     end
 
     ENV -. supplies variables .-> INF
     ENV -. supplies variables .-> COMP
+    DEPLOY -. operates on .-> INF
+    DEPLOY -. operates on .-> COMP
 ```
 
 ## Implementation Status
@@ -77,33 +86,45 @@ Implemented:
 Implemented:
 
 - Reusable Databricks Cluster module.
+- Reusable Databricks Cluster Policy module for `Personal Compute`.
 - Independent Compute Terraform root under `terraform/compute/`.
 - Parameterized runtime, node, security, Spark, tagging, and Azure availability settings.
-- Standalone `databricks_cluster_policy.personal_compute` resource named `Personal Compute`.
 - `prevent_destroy` lifecycle protection on the cluster policy.
-- A `moved` block preserving the existing cluster state address during module migration.
-
-The cluster policy is not yet modularized.
+- The policy module output supplies its policy ID to the Databricks Cluster module.
+- `moved` blocks preserve the existing Cluster and Cluster Policy resource identities during module migration.
 
 ### Phase 3: Modularization and Automation
 
 Implemented:
 
-- Reusable modules for Resource Group, Workspace, and Cluster resources.
+- Reusable modules for Resource Group, Workspace, Cluster, and Cluster Policy resources.
 - Development infrastructure and compute configuration files.
 - Sanitized `.tfvars.example` templates.
 - Separate infrastructure and compute roots.
 - Pinned provider versions and committed provider lock files.
 - Git exclusions for Terraform state, plans, local configuration, and generated artifacts.
 - State-safe resource migration using `moved` blocks.
+- PowerShell automation for component-specific validation, planning, and guarded apply operations.
+- Plan inspection and safety checks, including no-op apply skipping.
+
+`scripts/deploy.ps1` selects the Terraform root and matching environment variable file for each component. Infrastructure and Compute are always planned and applied independently.
+
+### Phase 3.7: PowerShell Automation
+
+Implemented and validated:
+
+- Shared PowerShell helpers in `scripts/terraform-common.ps1`.
+- Component and environment selection, Terraform availability/path checks, initialization, validation, and saved-plan generation in `scripts/deploy.ps1`.
+- Saved-plan JSON inspection from the relevant Terraform root.
+- Safety checks that block deletions and replacements, reject unsafe plan metadata, and fail closed when inspection or validation fails.
+- No-op detection that skips apply without treating `applyable = false` as an error when there are no actionable resource changes.
+- Explicit `APPLY` confirmation before applying an actionable, applyable, non-destructive saved plan.
 
 Pending:
 
-- Cluster Policy module.
-- Reusable PowerShell automation scripts.
-- Validation and safety-control automation.
-- End-to-end lifecycle testing.
-- Complete operational runbooks.
+- Final end-to-end testing of the actionable-plan approval path.
+- Phase 3.8 remaining safety controls as defined by the project plan.
+- Phase 3.9 end-to-end testing and comprehensive operational documentation.
 
 ## Repository Structure
 
@@ -112,7 +133,9 @@ azure-databricks-automation/
 ├── config/
 │   └── environments/
 │       └── development/
+│           ├── infrastructure.tfvars              # local, Git-ignored
 │           ├── infrastructure.tfvars.example
+│           ├── compute.tfvars                     # local, Git-ignored
 │           └── compute.tfvars.example
 ├── modules/
 │   ├── resource-group/
@@ -124,12 +147,19 @@ azure-databricks-automation/
 │   │   ├── variables.tf
 │   │   ├── outputs.tf
 │   │   └── providers.tf
-│   └── databricks-cluster/
+│   ├── databricks-cluster/
+│   │   ├── main.tf
+│   │   ├── variables.tf
+│   │   ├── outputs.tf
+│   │   └── providers.tf
+│   └── databricks-cluster-policy/
 │       ├── main.tf
 │       ├── variables.tf
 │       ├── outputs.tf
 │       └── providers.tf
 ├── scripts/
+│   ├── terraform-common.ps1
+│   └── deploy.ps1
 ├── terraform/
 │   ├── main.tf
 │   ├── variables.tf
@@ -140,7 +170,6 @@ azure-databricks-automation/
 │       ├── main.tf
 │       ├── variables.tf
 │       ├── providers.tf
-│       ├── policy.tf
 │       └── .terraform.lock.hcl
 ├── .gitignore
 └── README.md
@@ -150,9 +179,11 @@ azure-databricks-automation/
 - `modules/resource-group/` creates the Azure Resource Group.
 - `modules/databricks-workspace/` creates the Azure Databricks Workspace through the AzAPI resource type.
 - `modules/databricks-cluster/` creates the parameterized Databricks cluster.
+- `modules/databricks-cluster-policy/` creates the Personal Compute cluster policy and exposes its ID.
 - `terraform/` is the infrastructure Terraform root.
 - `terraform/compute/` is the compute Terraform root.
-- `scripts/` is reserved for planned automation. It does not currently contain implemented workflows.
+- `scripts/terraform-common.ps1` defines `Write-Step`, `Invoke-Terraform`, and `Test-TerraformPlanSafety`.
+- `scripts/deploy.ps1` runs the selected component and environment workflow.
 - Create local `.tfvars` files from the corresponding examples; these files are intentionally excluded from Git.
 
 ## Technology Stack
@@ -164,7 +195,7 @@ azure-databricks-automation/
 | AzAPI provider | 2.9.0 |
 | Databricks provider | 1.149.0 |
 | Platform | Microsoft Azure |
-| Automation shell | PowerShell, planned |
+| Automation shell | PowerShell 5.1 |
 
 The Terraform configuration declares a minimum CLI version of `>= 1.5.0`. This is not the verified development CLI version; use Terraform 1.17.3 or a compatible release.
 
@@ -181,6 +212,13 @@ Independent roots isolate infrastructure and compute operations and allow each l
 
 Terraform `moved` blocks preserve resource identity when existing resource addresses move into reusable modules. Do not edit state files manually.
 
+After the Compute module migration, the preserved resource addresses are:
+
+```text
+module.databricks_cluster_policy.databricks_cluster_policy.personal_compute
+module.databricks_cluster.databricks_cluster.genai_engineering_dev_classic
+```
+
 Neither Terraform state nor state backup files should be committed to Git.
 
 ## Configuration and Authentication
@@ -188,6 +226,7 @@ Neither Terraform state nor state backup files should be committed to Git.
 Environment settings are supplied with `.tfvars` files. Sanitized `.tfvars.example` files document the expected variable names without deployment-specific values.
 
 - Actual `.tfvars` and `.tfvars.json` files are excluded from Git.
+- Create each local environment `.tfvars` file from its corresponding example.
 - Provider versions are pinned in the Terraform root configurations.
 - Provider lock files are committed for dependency reproducibility.
 - AzureRM authentication must use credentials supplied through a supported local Azure authentication mechanism. No credential values are stored in this repository.
@@ -208,41 +247,80 @@ Create the corresponding local `.tfvars` files only after replacing placeholders
 - A supported local Azure authentication method for the AzureRM provider.
 - Access to the target Azure Databricks Workspace.
 - A configured Databricks CLI authentication profile for the Compute root.
-- PowerShell is required only when planned automation scripts are available.
+- PowerShell 5.1 is required to run the repository automation scripts.
 
 Before running commands, confirm that the selected Azure subscription and Databricks profile are appropriate for the target environment.
 
 ## Usage
 
-Run Infrastructure and Compute operations independently. Review plans before applying them.
+Run these commands from the repository root. Infrastructure and Compute operations are invoked independently.
 
-### Infrastructure
-
-From the repository root:
+### Validate
 
 ```powershell
-cd terraform
-terraform init
-terraform validate
-terraform plan -var-file="../config/environments/development/infrastructure.tfvars" -out=tfplan
-terraform apply tfplan
+.\scripts\deploy.ps1 -Component Infrastructure -Environment development -Action validate
+.\scripts\deploy.ps1 -Component Compute -Environment development -Action validate
 ```
 
-Review the saved plan before applying; `terraform apply tfplan` applies the exact saved plan that was reviewed. Applying creates or changes Azure resources.
+Each action initializes the selected Terraform root before validation.
 
-### Compute
-
-From the repository root:
+### Plan
 
 ```powershell
-cd terraform/compute
-terraform init
-terraform validate
-terraform plan -var-file="../../config/environments/development/compute.tfvars" -out=tfplan
-terraform apply tfplan
+.\scripts\deploy.ps1 -Component Infrastructure -Environment development -Action plan
+.\scripts\deploy.ps1 -Component Compute -Environment development -Action plan
 ```
 
-Review the saved plan before applying; `terraform apply tfplan` applies the exact saved plan that was reviewed. Applying creates or changes Databricks resources.
+The script selects the matching Terraform root and environment `.tfvars` file and saves a component-specific plan in that root. The `plan` action does not apply changes.
+
+### Apply
+
+```powershell
+.\scripts\deploy.ps1 -Component Infrastructure -Environment development -Action apply
+.\scripts\deploy.ps1 -Component Compute -Environment development -Action apply
+```
+
+The `apply` action creates and inspects a saved plan in the selected root, blocks unsafe changes, skips apply when there are no actionable changes, and displays an actionable plan for review. Applying proceeds only after the exact `APPLY` confirmation. The two roots are never applied as a combined operation.
+
+## Plan Safety and Approval
+
+Before apply, `Test-TerraformPlanSafety` runs `terraform show -json` from the selected Terraform root and validates the plan JSON:
+
+- Requires a valid `format_version`, Boolean `errored`, `complete`, and `applyable` metadata, a `resource_changes` array, and well-formed actions. It blocks `errored = true` and `complete = false`.
+- Handles missing or null `output_changes` as no output changes; a non-null value must be an output-change object with well-formed action arrays.
+- Treats any resource action other than `no-op` as actionable and blocks resource actions containing `delete`, including replacements in either action order.
+- Treats output actions other than `no-op` as actionable, but never interprets output changes as resource deletions or replacements.
+- Requires `applyable = true` when resource or output changes are actionable. A genuine no-op is accepted even when `applyable = false`.
+- Fails closed if `terraform show` fails, JSON parsing fails, required data is missing or malformed, or plan metadata is invalid.
+- Skips apply for no-op plans; for actionable, applyable, non-destructive plans, displays the exact saved plan and requires explicit `APPLY` confirmation before applying it.
+
+Mocked tests cover output-only changes and verify they are not misclassified as no-op. A separate mocked approval test confirmed that an approved actionable plan reaches the intercepted terraform apply command exactly once. No real infrastructure apply was performed.
+
+## Validation and Testing Results
+
+The following outcomes were observed during this validation:
+
+| Check | Outcome |
+|---|---|
+| PowerShell parser validation (`terraform-common.ps1`, `deploy.ps1`) | PASS |
+| Infrastructure `terraform validate` | PASS |
+| Compute `terraform validate` | PASS |
+| Mock no-op with null or missing `output_changes` | PASS; no-op returned |
+| Mock resource update | PASS; actionable returned |
+| Mock output-only update | PASS; actionable returned |
+| Mock output deletion | PASS; actionable, not blocked as resource destruction |
+| Mock resource deletion and replacement in either action order | PASS; blocked |
+| Mock `errored = true` and `complete = false` | PASS; blocked |
+| Mock `applyable = false` with resource or output changes | PASS; blocked |
+| Mock `applyable = false` with genuine no-op | PASS; no-op returned |
+| Mock missing `resource_changes`, missing metadata, malformed JSON, and malformed `output_changes` | PASS; blocked |
+| Mock resource/output action arrays mixing `no-op` with another action | PASS; blocked as malformed |
+| Mock `terraform show` failure | PASS; blocked |
+| Existing Infrastructure and Compute saved-plan inspection | PASS; both classified as no-op |
+| Fresh Compute plan generation and inspection | PASS; no actionable changes |
+| Fresh Infrastructure plan generation (latest run) | PASS; no changes. An earlier exit-code-1 failure was not reproduced. |
+
+No real Terraform apply was executed, so no Azure or Databricks resources were modified. The mocked approval workflow passed; real deployment execution remains untested.
 
 ## Git and Security Practices
 
@@ -276,18 +354,14 @@ Before sharing or committing changes:
 
 ## Current Limitations
 
-- PowerShell automation scripts are planned but not implemented.
-- Cluster policy modularization is pending.
-- Validation and safety controls are not fully automated.
-- End-to-end lifecycle testing is pending.
-- Operational documentation beyond this README is incomplete.
+- No real Terraform apply has been performed; Azure and Databricks resources were not modified during these tests.
+- Phase 3.8 remaining safety controls, as defined by the project plan, are pending.
+- Phase 3.9 end-to-end testing and comprehensive operational documentation are pending.
 - No automated environment promotion workflow is included.
 
 ## Future Enhancements
 
-- Add a reusable Cluster Policy module.
-- Add repeatable PowerShell provisioning and validation workflows.
-- Add automated safety checks and pre-apply validation.
-- Add end-to-end lifecycle tests across infrastructure and compute roots.
-- Add operational runbooks for initialization, migration, rollback, and recovery.
+- Complete actionable-plan approval-path testing.
+- Implement the remaining Phase 3.8 safety controls.
+- Complete Phase 3.9 end-to-end testing and operational documentation.
 - Extend the environment configuration pattern without embedding environment values in resource definitions.
