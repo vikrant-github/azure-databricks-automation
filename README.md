@@ -12,7 +12,7 @@ This repository separates Azure infrastructure lifecycle management from Databri
 - Development configuration is supplied through environment-specific `.tfvars` files.
 - Terraform `moved` blocks preserve existing resource addresses during migration to modules.
 
-The repository provides reusable Terraform modules and PowerShell workflows for validation, planning, and guarded apply operations. End-to-end lifecycle automation and final testing of the actionable-change approval path remain in progress.
+The repository provides reusable Terraform modules and PowerShell workflows for validation, planning, and guarded apply operations. Phases 3.1–3.8 are complete; Phase 3.9 end-to-end validation and documentation are in progress. Mocked approval testing has passed; no real Terraform Apply has been executed.
 
 ## Goals and Purpose
 
@@ -72,6 +72,8 @@ flowchart TD
 
 ### Phase 1: Azure Infrastructure Automation
 
+Status: Completed.
+
 Implemented:
 
 - Reusable Resource Group module.
@@ -82,6 +84,8 @@ Implemented:
 - `moved` blocks for Resource Group and Workspace state-address migration.
 
 ### Phase 2: Databricks Compute Automation
+
+Status: Completed.
 
 Implemented:
 
@@ -94,6 +98,8 @@ Implemented:
 - `moved` blocks preserve the existing Cluster and Cluster Policy resource identities during module migration.
 
 ### Phase 3: Modularization and Automation
+
+Phases 3.1–3.8 are completed. Phase 3.9 is in progress.
 
 Implemented:
 
@@ -111,7 +117,7 @@ Implemented:
 
 ### Phase 3.7: PowerShell Automation
 
-Implemented and validated:
+Completed:
 
 - Shared PowerShell helpers in `scripts/terraform-common.ps1`.
 - Component and environment selection, Terraform availability/path checks, initialization, validation, and saved-plan generation in `scripts/deploy.ps1`.
@@ -119,12 +125,20 @@ Implemented and validated:
 - Safety checks that block deletions and replacements, reject unsafe plan metadata, and fail closed when inspection or validation fails.
 - No-op detection that skips apply without treating `applyable = false` as an error when there are no actionable resource changes.
 - Explicit `APPLY` confirmation before applying an actionable, applyable, non-destructive saved plan.
+- Existing mocked safety tests and the mocked actionable-plan approval workflow passed. The approval test intercepted Terraform apply; it did not modify infrastructure.
 
-Pending:
+### Phase 3.8: Safety-Control Assessment
 
-- Final end-to-end testing of the actionable-plan approval path.
-- Phase 3.8 remaining safety controls as defined by the project plan.
-- Phase 3.9 end-to-end testing and comprehensive operational documentation.
+Completed: the safety-control assessment is complete.
+
+### Phase 3.9: End-to-End Validation and Documentation
+
+In progress:
+
+- Both Terraform roots initialized using their existing provider lock files.
+- Infrastructure and Compute validation and plans passed; both plans reported no changes.
+- Infrastructure and Compute no-op Apply workflows passed and skipped Apply automatically.
+- End-to-end validation and comprehensive operational documentation remain in progress. No real Terraform Apply has been executed.
 
 ## Repository Structure
 
@@ -303,8 +317,13 @@ The following outcomes were observed during this validation:
 | Check | Outcome |
 |---|---|
 | PowerShell parser validation (`terraform-common.ps1`, `deploy.ps1`) | PASS |
+| Infrastructure and Compute `terraform init` using existing provider lock files | PASS |
 | Infrastructure `terraform validate` | PASS |
 | Compute `terraform validate` | PASS |
+| Infrastructure Terraform plan | PASS; no changes |
+| Compute Terraform plan | PASS; no changes |
+| Infrastructure no-op Apply workflow | PASS; Apply automatically skipped |
+| Compute no-op Apply workflow | PASS; Apply automatically skipped |
 | Mock no-op with null or missing `output_changes` | PASS; no-op returned |
 | Mock resource update | PASS; actionable returned |
 | Mock output-only update | PASS; actionable returned |
@@ -316,11 +335,12 @@ The following outcomes were observed during this validation:
 | Mock missing `resource_changes`, missing metadata, malformed JSON, and malformed `output_changes` | PASS; blocked |
 | Mock resource/output action arrays mixing `no-op` with another action | PASS; blocked as malformed |
 | Mock `terraform show` failure | PASS; blocked |
+| Mocked actionable-plan approval workflow | PASS; intercepted apply command invoked as expected |
 | Existing Infrastructure and Compute saved-plan inspection | PASS; both classified as no-op |
 | Fresh Compute plan generation and inspection | PASS; no actionable changes |
-| Fresh Infrastructure plan generation (latest run) | PASS; no changes. An earlier exit-code-1 failure was not reproduced. |
+| Fresh Infrastructure plan generation | PASS; no changes |
 
-No real Terraform apply was executed, so no Azure or Databricks resources were modified. The mocked approval workflow passed; real deployment execution remains untested.
+No real Terraform Apply was executed, so no Azure or Databricks resources were modified. The mocked approval workflow does not verify a real actionable Apply.
 
 ## Git and Security Practices
 
@@ -354,14 +374,12 @@ Before sharing or committing changes:
 
 ## Current Limitations
 
-- No real Terraform apply has been performed; Azure and Databricks resources were not modified during these tests.
-- Phase 3.8 remaining safety controls, as defined by the project plan, are pending.
-- Phase 3.9 end-to-end testing and comprehensive operational documentation are pending.
+- Real actionable Terraform Apply execution has not been tested; no Azure or Databricks resources were modified during these tests.
+- Phase 3.9 end-to-end validation and comprehensive operational documentation remain in progress.
 - No automated environment promotion workflow is included.
 
 ## Future Enhancements
 
-- Complete actionable-plan approval-path testing.
-- Implement the remaining Phase 3.8 safety controls.
-- Complete Phase 3.9 end-to-end testing and operational documentation.
+- Complete Phase 3.9 end-to-end validation and operational documentation.
+- Test a real actionable Apply only in an explicitly authorized environment.
 - Extend the environment configuration pattern without embedding environment values in resource definitions.
