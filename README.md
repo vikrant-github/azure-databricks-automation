@@ -68,6 +68,84 @@ flowchart TD
     DEPLOY -. operates on .-> COMP
 ```
 
+## Objectives
+
+- Provision an Azure Databricks Workspace as the foundation for GenAI engineering and development.
+- Configure classic Databricks compute for development and experimentation.
+- Manage the Resource Group, Workspace, Cluster Policy, and Cluster through reusable Terraform modules while keeping Infrastructure and Compute in separate roots.
+- Keep environment-specific values externalized in local `.tfvars` files.
+
+## Diagram Component-to-Configuration Mapping
+
+| Mermaid component | Terraform implementation | Configuration reference |
+|---|---|---|
+| Azure Subscription | `terraform/providers.tf`; subscription is supplied through the `subscription_id` input | [Azure Resource Group and Workspace Configuration](#azure-resource-group-and-workspace-configuration) |
+| Infrastructure Terraform Root | `terraform/` | [Azure Resource Group and Workspace Configuration](#azure-resource-group-and-workspace-configuration) |
+| Resource Group Module | `modules/resource-group/` | [Azure Resource Group and Workspace Configuration](#azure-resource-group-and-workspace-configuration) |
+| Databricks Workspace Module | `modules/databricks-workspace/` | [Azure Resource Group and Workspace Configuration](#azure-resource-group-and-workspace-configuration) |
+| Azure Databricks Workspace | `module.databricks_workspace.azapi_resource.databricks_workspace` | [Azure Resource Group and Workspace Configuration](#azure-resource-group-and-workspace-configuration) |
+| Compute Terraform Root | `terraform/compute/` | [Databricks Cluster Configuration](#databricks-cluster-configuration); [Cluster Policy Configuration](#cluster-policy-configuration) |
+| Databricks Cluster Policy Module | `modules/databricks-cluster-policy/` | [Cluster Policy Configuration](#cluster-policy-configuration) |
+| Databricks Cluster Module | `modules/databricks-cluster/` | [Databricks Cluster Configuration](#databricks-cluster-configuration) |
+| Environment Configuration | `config/environments/development/` | [Environment Configuration Files](#environment-configuration-files) |
+| Development | `config/environments/development/` | [Environment Configuration Files](#environment-configuration-files) |
+| `infrastructure.tfvars.example` | `config/environments/development/infrastructure.tfvars.example` | [Environment Configuration Files](#environment-configuration-files) |
+| `compute.tfvars.example` | `config/environments/development/compute.tfvars.example` | [Environment Configuration Files](#environment-configuration-files) |
+| PowerShell Automation | `scripts/deploy.ps1`, `scripts/terraform-common.ps1` | [Usage](#usage); [Plan Safety and Approval](#plan-safety-and-approval) |
+
+## Azure Resource Group and Workspace Configuration
+
+| Parameter | Configured value |
+|---|---|
+| Resource Group | `rg-databricks-genai` |
+| Azure Region | `eastus` |
+| Databricks Workspace | `databricks-genai-workspace` |
+| Workspace SKU | `premium` (Premium) |
+| Workspace deployment model | `Hybrid` |
+| Managed Resource Group | `databricks-managed-rg` |
+| Public IP | Disabled (`enable_no_public_ip = true`, mapped to `enableNoPublicIp = true`) |
+| Subscription ID | Supplied through the local `subscription_id` input; value omitted |
+| Terraform root | `terraform/` |
+| Resource Group module and resource | `modules/resource-group/`; `module.resource_group.azurerm_resource_group.databricks` |
+| Workspace module and resource | `modules/databricks-workspace/`; `module.databricks_workspace.azapi_resource.databricks_workspace` |
+
+## Databricks Cluster Configuration
+
+| Parameter | Configured value |
+|---|---|
+| Cluster Name | `genai-engineering-dev-classic` |
+| Cluster kind and shape | `kind = "CLASSIC_PREVIEW"`; single-node (`is_single_node = true`, `num_workers = 0`) |
+| Databricks Runtime | `17.3.x-scala2.13` |
+| Worker Node Type | `Standard_D4ds_v4` |
+| Driver Node Type | `Standard_D4ds_v4` |
+| Auto Termination | 30 minutes |
+| Data Security Mode | `SINGLE_USER` |
+| Cluster Policy | `Personal Compute` |
+| Terraform module | `modules/databricks-cluster/` |
+| Terraform resource | `module.databricks_cluster.databricks_cluster.genai_engineering_dev_classic` |
+
+## Cluster Policy Configuration
+
+| Parameter | Configured value |
+|---|---|
+| Policy Name | `Personal Compute` |
+| Policy Family | `personal-vm` |
+| Configured description | “Use with small-to-medium data or libraries like pandas and scikit-learn. Spark runs in local mode.” |
+| Terraform module | `modules/databricks-cluster-policy/` |
+| Terraform resource | `module.databricks_cluster_policy.databricks_cluster_policy.personal_compute` |
+| Cluster integration | The policy module’s `policy_id` output is supplied to the Cluster module as `policy_id`. |
+
+## Environment Configuration Files
+
+| File | Purpose |
+|---|---|
+| `infrastructure.tfvars` | Local Azure Resource Group and Workspace values |
+| `infrastructure.tfvars.example` | Sanitized Workspace configuration template |
+| `compute.tfvars` | Local Databricks compute and policy values |
+| `compute.tfvars.example` | Sanitized compute configuration template |
+
+The actual `.tfvars` files are local and Git-ignored. The `.tfvars.example` files provide sanitized templates; do not place Workspace URLs, IDs, subscription IDs, credentials, or other sensitive values in the README.
+
 ## Implementation Status
 
 ### Phase 1: Azure Infrastructure Automation
