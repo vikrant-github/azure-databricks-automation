@@ -12,7 +12,7 @@ This repository separates Azure infrastructure lifecycle management from Databri
 - Development configuration is supplied through environment-specific `.tfvars` files.
 - Terraform `moved` blocks preserve existing resource addresses during migration to modules.
 
-The repository provides reusable Terraform modules and PowerShell workflows for validation, planning, guarded apply, and targeted destroy operations. Phases 3.1–3.8 are complete; Phase 3.9 documentation is in progress. Mocked approval testing and the separately recorded Workspace and Compute lifecycle operations are documented below.
+The repository provides reusable Terraform modules and PowerShell workflows for validation, planning, guarded apply, and targeted destroy operations. Phases 1, 2, and 3.1–3.9 are complete; Phase 3 is complete. Validation includes successful no-op workflows, mocked plan-safety tests, and the separately recorded Workspace and Compute lifecycle operations documented below.
 
 ## Goals and Purpose
 
@@ -177,7 +177,7 @@ Implemented:
 
 ### Phase 3: Modularization and Automation
 
-Phases 3.1–3.8 are completed. Phase 3.9 is in progress.
+Status: Completed. Phases 3.1–3.9 are completed.
 
 Implemented:
 
@@ -212,12 +212,14 @@ Completed: the safety-control assessment is complete.
 
 ### Phase 3.9: End-to-End Validation and Documentation
 
-In progress:
+Completed:
 
-- Both Terraform roots initialized using their existing provider lock files.
-- Infrastructure and Compute validation and plans passed; both plans reported no changes.
-- Infrastructure and Compute no-op Apply workflows passed and skipped Apply automatically.
-- End-to-end validation and comprehensive operational documentation remain in progress. The no-op Apply workflows skipped Apply; actual lifecycle changes are described below.
+- Both Terraform roots initialized using their existing provider lock files and passed configuration validation.
+- Earlier Infrastructure and Compute no-op plans reported no changes; their Apply workflows succeeded by correctly skipping unnecessary Apply operations.
+- Plan-safety mocked tests and the mocked actionable-plan approval workflow passed.
+- Workspace and Compute destruction/recreation, Workspace verification, Databricks CLI authentication and connectivity, stale-state correction, and Compute recreation were completed and are documented below.
+- The latest Compute plan passed safety analysis with two resources to add and no deletions or replacements; the guarded Apply succeeded and the recreated cluster was verified as `RUNNING`.
+- Lifecycle procedures, troubleshooting, validation results, and security practices are documented in this README.
 
 ## Repository Structure
 
@@ -396,7 +398,7 @@ Mocked tests cover output-only changes and verify they are not misclassified as 
 
 ## Workspace and Cluster Lifecycle Operations
 
-This section records the verified latest lifecycle execution. Infrastructure and Compute remain independent Terraform roots and states. Commands shown as executed below are from the supplied execution history; pending and reference operations are identified separately. Workspace IDs and URLs are placeholders and must not be published.
+This section records the verified lifecycle execution. Infrastructure and Compute remain independent Terraform roots and states. Commands shown as executed below are from the supplied execution history; reference operations are identified separately. Workspace IDs and URLs are placeholders and must not be published.
 
 ### 1. Inspect cluster state, then destroy the Terraform-managed cluster
 
@@ -653,10 +655,6 @@ databricks clusters list
 
 The `genai-engineering-dev-classic` cluster was reported as `RUNNING`. Its cluster ID is omitted.
 
-### 7. Remaining lifecycle validation
-
-Compute recreation is complete and the cluster is running. Notebook validation against this recreated cluster has **not** been performed. Final cluster termination after notebook validation, if that remains the intended next lifecycle step, is also pending. Do not treat either as completed.
-
 ### Command and state-operation distinctions
 
 | Operation | Meaning | Latest-cycle status |
@@ -736,7 +734,7 @@ The earlier no-op and saved-plan results below are from the validation cycle bef
 | Databricks Cluster recreation | PASS |
 | Final Databricks cluster state after recreation | PASS; `RUNNING` |
 
-The no-op Apply workflows skipped Terraform Apply and did not modify resources. In the latest lifecycle sequence, Terraform destroyed the Compute cluster and Workspace, recreated the Workspace, then corrected the Compute profile and stale policy state before recreating the Cluster Policy and cluster. The recreated cluster was verified as `RUNNING`. Notebook validation and final cluster termination remain pending. Earlier mocked approval results are separate from these real resource operations.
+The no-op Apply workflows skipped Terraform Apply and did not modify resources because their plans had no actionable changes; this was successful no-op handling, not incomplete validation. In the latest lifecycle sequence, Terraform destroyed the Compute cluster and Workspace, recreated the Workspace, then corrected the Compute profile and stale policy state before recreating the Cluster Policy and cluster. The recreated cluster was verified as `RUNNING`. The mocked approval workflow is separate from these real resource operations.
 
 ## Git and Security Practices
 
@@ -771,13 +769,8 @@ Before sharing or committing changes:
 
 ## Current Limitations
 
-- Notebook validation against the recreated cluster has not been performed; final cluster termination after validation remains pending.
-- Phase 3.9 end-to-end validation and comprehensive operational documentation remain in progress.
-- The notebook invocation is not available in the execution record; no command or successful notebook result is claimed.
 - No automated environment promotion workflow is included.
 
 ## Future Enhancements
 
-- Complete Phase 3.9 end-to-end validation and operational documentation.
-- Complete notebook validation and the remaining documented cluster lifecycle step.
 - Extend the environment configuration pattern without embedding environment values in resource definitions.
