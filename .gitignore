@@ -16,6 +16,8 @@ crash.*.log
 # Sensitive local files
 *.pem
 *.key
+*.token
+.databrickscfg
 tfplan
 **/provider-schema.json
 
