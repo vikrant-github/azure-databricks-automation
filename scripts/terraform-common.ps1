@@ -224,3 +224,117 @@ function Test-TerraformPlanSafety {
         Pop-Location
     }
 }
+
+
+function Test-TerraformDestroyPlanSafety {
+    param(
+        [Parameter(Mandatory)]
+        [string]$PlanFile,
+
+        [Parameter(Mandatory)]
+        [string]$WorkingDirectory,
+
+        [Parameter(Mandatory)]
+        [string]$ExpectedAddress,
+
+        [Parameter(Mandatory)]
+        [string]$TargetDescription
+    )
+
+    Write-Step "Terraform Destroy Plan Safety Analysis"
+
+    Push-Location $WorkingDirectory
+
+    try {
+        $planOutput = & terraform show -json $PlanFile
+        $terraformExitCode = $LASTEXITCODE
+
+        if ($terraformExitCode -ne 0) {
+            throw "Unable to inspect destroy plan. Exit code: $terraformExitCode."
+        }
+
+        try {
+            $plan = ($planOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop
+        }
+        catch {
+            throw "Unable to parse destroy plan JSON. Destruction blocked."
+        }
+
+        if (
+            $null -eq $plan -or
+            $plan -isnot [System.Management.Automation.PSCustomObject]
+        ) {
+            throw "Invalid Terraform destroy plan. Destruction blocked."
+        }
+
+        foreach ($property in @(
+            "format_version",
+            "errored",
+            "applyable",
+            "resource_changes"
+        )) {
+            if ($null -eq $plan.PSObject.Properties[$property]) {
+                throw "Destroy plan is missing required metadata: $property. Destruction blocked."
+            }
+        }
+
+        if (
+            $plan.format_version -isnot [string] -or
+            $plan.format_version -notmatch '^\d+\.\d+$' -or
+            $plan.errored -isnot [bool] -or
+            $plan.applyable -isnot [bool] -or
+            $plan.resource_changes -isnot [System.Array]
+        ) {
+            throw "Destroy plan contains invalid metadata. Destruction blocked."
+        }
+
+        if (
+            $plan.errored -or
+            -not $plan.applyable
+        ) {
+            throw "Destroy plan is errored or not applyable. Destruction blocked."
+        }
+
+        $changes = @($plan.resource_changes)
+
+        if ($changes.Count -ne 1) {
+            throw "Destroy plan must contain exactly one resource change. Destruction blocked."
+        }
+
+        $change = $changes[0]
+
+        if (
+            $null -eq $change -or
+            $change -isnot [System.Management.Automation.PSCustomObject] -or
+            $change.address -cne $ExpectedAddress
+        ) {
+            throw "Destroy plan targets an unexpected resource. Destruction blocked."
+        }
+
+        if (
+            $null -eq $change.change -or
+            $change.change -isnot [System.Management.Automation.PSCustomObject]
+        ) {
+            throw "Destroy plan contains malformed resource change data. Destruction blocked."
+        }
+
+        $actions = @($change.change.actions)
+
+        if (
+            $actions.Count -ne 1 -or
+            $actions[0] -cne "delete"
+        ) {
+            throw "Destroy plan must contain only a delete action for the approved target. Destruction blocked."
+        }
+
+        Write-Host "Destroy plan metadata checks passed." -ForegroundColor Green
+        Write-Host "Approved target: $ExpectedAddress" -ForegroundColor Green
+        Write-Host "Target description: $TargetDescription" -ForegroundColor Green
+        Write-Host "Exactly one resource deletion detected." -ForegroundColor Green
+
+        return $true
+    }
+    finally {
+        Pop-Location
+    }
+}
