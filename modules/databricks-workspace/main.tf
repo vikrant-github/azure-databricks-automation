@@ -64,4 +64,7 @@ resource "azapi_resource" "databricks_workspace" {
 
     tags = var.tags
   }
+  delete_query_parameters = {
+    forceDeletion = ["true"]
+  }
 }
